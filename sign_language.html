@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مترجم لغة الإشارة العربي - بدون موديل</title>
+<style>
+body{
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    text-align:center;
+    background-color: #000;
+    padding:20px;
+    color:#fff;
+}
+h1{
+    font-size:36px;
+    margin-bottom:10px;
+    color:#00bfff;
+    text-shadow:2px 2px 4px #000;
+}
+p{
+    font-size:18px;
+    color:#87cefa;
+    margin-bottom:10px;
+}
+.video-box{
+    position:relative;
+    width:640px;
+    height:480px;
+    margin:auto;
+    background:#111;
+    border-radius:15px;
+    overflow:hidden;
+    box-shadow:0 10px 20px rgba(0,0,0,0.5);
+}
+video, canvas{
+    width:100%;
+    height:100%;
+    transform:scaleX(-1);
+}
+#output{
+    margin-top:20px;
+    font-size:28px;
+    background: rgba(0,191,255,0.1);
+    color:#00bfff;
+    padding:15px;
+    border-radius:15px;
+    width:400px;
+    margin:auto;
+    box-shadow:0 4px 10px rgba(0,0,0,0.5);
+    font-weight:bold;
+}
+textarea{
+    width:400px;
+    height:80px;
+    padding:10px;
+    font-size:16px;
+    border-radius:8px;
+    border:none;
+    margin-top:20px;
+}
+button{
+    padding:10px 20px;
+    border-radius:8px;
+    border:none;
+    cursor:pointer;
+    background:#00bfff;
+    color:#000;
+    margin-top:10px;
+}
+#result-area{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:10px;
+    margin-top:10px;
+}
+.sign-card{
+    background:#222;
+    color:#00bfff;
+    padding:10px;
+    border-radius:8px;
+    min-width:80px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+}
+.sign-icon{ font-size:40px; margin-bottom:5px; }
+.sign-text{ font-size:12px; color:#87cefa; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+</head>
+<body>
+<h1>🖐 مترجم لغة الإشارة العربي 🖐</h1>
+<p>ارفع يدك أمام الكاميرا لترى الكلمة مباشرة، أو اكتب نص لترجمته</p>
+
+<div class="video-box">
+    <video id="video"></video>
+    <canvas id="canvas"></canvas>
+</div>
+<div id="output">بانتظار الإشارة...</div>
+
+<textarea id="inputText" placeholder="اكتب نص لترجمته للغة الإشارة"></textarea>
+<button onclick="translateToSign()">ترجم الآن</button>
+<div id="result-area"></div>
+
+<script>
+// ---------- فيديو اليد ----------
+const video=document.getElementById("video")
+const canvas=document.getElementById("canvas")
+const ctx=canvas.getContext("2d")
+const output=document.getElementById("output")
+
+// عد الأصابع المرفوعة
+function countFingers(l){
+    let f=0
+    if(l[8].y<l[6].y) f++
+    if(l[12].y<l[10].y) f++
+    if(l[16].y<l[14].y) f++
+    if(l[20].y<l[18].y) f++
+    if(l[4].x<l[3].x) f++
+    return f
+}
+
+// منطق ثابت للتعرف على إشارات أكثر
+function detectGesture(l){
+    const f=countFingers(l)
+    // إشارات منطقية
+    if(f==5) return "مرحبا"
+    if(f==0) return "شكرا"
+    if(f==1) return "نعم"
+    if(f==2) return "لا"
+    if(Math.abs(l[4].x-l[8].x)<0.05 && Math.abs(l[4].y-l[8].y)<0.05) return "أنا"
+    if(l[4].y<l[3].y && f==1) return "ممتاز"
+    if(l[8].x>l[6].x+0.1 && f==1) return "تعال"
+    if(l[8].x<l[6].x-0.1 && f==1) return "اذهب"
+    if(l[8].y<l[6].y && l[12].y<l[10].y) return "وداعا"
+    return "غير معروف"
+}
+
+function onResults(results){
+    ctx.save()
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(results.image,0,0,canvas.width,canvas.height)
+    if(results.multiHandLandmarks){
+        for(const l of results.multiHandLandmarks){
+            drawConnectors(ctx,l,HAND_CONNECTIONS,{color:"#00bfff",lineWidth:4})
+            drawLandmarks(ctx,l,{color:"#da70d6",lineWidth:5})
+            output.innerText=detectGesture(l)
+        }
+    }else{output.innerText="بانتظار اليد..."}
+    ctx.restore()
+}
+
+const hands=new Hands({locateFile:(file)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`})
+hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:0.7,minTrackingConfidence:0.7})
+hands.onResults(onResults)
+
+const camera=new Camera(video,{onFrame:async()=>{await hands.send({image:video})},width:640,height:480})
+camera.start()
+
+// ---------- ترجمة النص ----------
+const signDictionary={
+    "مرحبا":"👋","أهلا":"👋","صديقي":"🤝","شكرا":"🙏","نعم":"👍","لا":"🙅‍♂️",
+    "حب":"❤️","أب":"👨","أم":"👩","مدرسة":"🏫","كتاب":"📚","ماء":"💧",
+    "طعام":"🍔","سعيد":"😄","حزين":"😢","أنا":"🙋‍♂️","أنت":"🙋‍♀️"
+}
+
+function translateToSign(){
+    const input=document.getElementById("inputText").value
+    const resultArea=document.getElementById("result-area")
+    resultArea.innerHTML=""
+    if(input.trim()==="") return alert("اكتب نص أولاً")
+    const words=input.split(" ")
+    words.forEach(word=>{
+        const cleanWord=word.replace(/[.,]/g,"")
+        let icon="❓", label="غير معروف"
+        if(signDictionary[cleanWord]){icon=signDictionary[cleanWord]; label=cleanWord}
+        const card=document.createElement("div")
+        card.className="sign-card"
+        card.innerHTML=`<div class="sign-icon">${icon}</div><div class="sign-text">${label}</div>`
+        resultArea.appendChild(card)
+    })
+}
+</script>
+</body>
+</html>
